@@ -1,1 +1,0 @@
-{"description":"House & Hammer — an original, fully offline curling game for the desktop browser.","engines":{"node":">=22"},"license":"MIT","name":"house-and-hammer-curling","private":true,"scripts":{"build":"node build.mjs","start":"node build.mjs && echo Open index.html in your browser"},"type":"module","version":"1.0.0"}
