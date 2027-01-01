@@ -2,15 +2,15 @@
 // Entry point (TypeScript, erasable types only so Node 22+ can strip them).
 // Build with `node build.mjs`, then open index.html. No network, no assets.
 
-                             
-                                                                                 
+type Team = "red" | "yellow";
+type Phase = "aim" | "charging" | "moving" | "aiWait" | "endScore" | "matchOver";
 
-                                                                  
-                 
-                                                                       
-                                                                 
-                                    
- 
+interface TrailMark { x: number; y: number; a: number; w: number }
+interface Stone {
+  id: number; team: Team; x: number; y: number; vx: number; vy: number;
+  angle: number; spin: number; active: boolean; touched: boolean;
+  alpha: number; trail: TrailMark[];
+}
 
 // ---- Sheet geometry (canvas pixels) ----
 const W = 760, H = 980;
@@ -25,23 +25,23 @@ const FRICTION = 52;                                // px/s^2 deceleration
 const STONES_PER_END = 8;
 const TOTAL_ENDS = 4;
 
-const canvas = document.getElementById("rink")                     ;
-const ctx = canvas.getContext("2d")                            ;
-const el = (id        )              => document.getElementById(id)               ;
+const canvas = document.getElementById("rink") as HTMLCanvasElement;
+const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.get("demo") || "";
 
-                     
-                                                                             
-                                                                    
-                                                                  
-                                                                
-                                                                         
-                                                              
- 
+interface GameState {
+  phase: Phase; end: number; hammer: Team; order: Team[]; throwIndex: number;
+  stones: Stone[]; scores: Record<Team, number[]>; aimAngle: number;
+  power: number; chargeDir: number; spin: number; message: string;
+  movingStone: Stone | null; aiTimer: number; sweeping: boolean;
+  aiSweep: boolean; speedMul: number; sound: boolean; endSummary: string;
+  brushPhase: number; nextId: number; lastScorer: Team | null;
+}
 
-const state            = {
+const state: GameState = {
   phase: "aim", end: 1, hammer: "red", order: [], throwIndex: 0,
   stones: [], scores: { red: [], yellow: [] },
   aimAngle: -Math.PI / 2, power: 0, chargeDir: 1, spin: 0,
@@ -50,23 +50,23 @@ const state            = {
   brushPhase: 0, nextId: 1, lastScorer: null,
 };
 
-const other = (t      )       => (t === "red" ? "yellow" : "red");
-const teamName = (t      )         => (t === "red" ? "You" : "Computer");
-const distToButton = (s       )         => Math.hypot(s.x - CENTER_X, s.y - HOUSE_Y);
+const other = (t: Team): Team => (t === "red" ? "yellow" : "red");
+const teamName = (t: Team): string => (t === "red" ? "You" : "Computer");
+const distToButton = (s: Stone): number => Math.hypot(s.x - CENTER_X, s.y - HOUSE_Y);
 
 // Ice pebble texture, generated once (deterministic seed for stable screenshots).
-const pebbles                                                   = [];
+const pebbles: { x: number; y: number; r: number; a: number }[] = [];
 {
   let seed = 1234567;
-  const rnd = ()         => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   for (let i = 0; i < 2600; i++) {
     pebbles.push({ x: SHEET_L + rnd() * (SHEET_R - SHEET_L), y: SHEET_T + rnd() * (SHEET_B - SHEET_T), r: 0.6 + rnd() * 1.5, a: 0.05 + rnd() * 0.12 });
   }
 }
 
 // ---- Sound (WebAudio, no assets) ----
-let audio                      = null;
-function beep(freq        , dur        , gain        , type                )       {
+let audio: AudioContext | null = null;
+function beep(freq: number, dur: number, gain: number, type: OscillatorType): void {
   if (!state.sound) return;
   try {
     if (!audio) audio = new AudioContext();
@@ -78,17 +78,17 @@ function beep(freq        , dur        , gain        , type                )    
     o.start(); o.stop(audio.currentTime + dur);
   } catch { /* audio unavailable: stay silent */ }
 }
-const clickSound = (strength        )       => beep(1400 + strength * 900, 0.07, Math.min(0.22, 0.05 + strength * 0.2), "triangle");
+const clickSound = (strength: number): void => beep(1400 + strength * 900, 0.07, Math.min(0.22, 0.05 + strength * 0.2), "triangle");
 
 // ---- Match flow ----
-function buildOrder()         {
+function buildOrder(): Team[] {
   const first = other(state.hammer);
-  const order         = [];
+  const order: Team[] = [];
   for (let i = 0; i < STONES_PER_END * 2; i++) order.push(i % 2 === 0 ? first : state.hammer);
   return order;
 }
 
-function startEnd()       {
+function startEnd(): void {
   state.stones = [];
   state.order = buildOrder();
   state.throwIndex = 0;
@@ -97,7 +97,7 @@ function startEnd()       {
   beginTurn();
 }
 
-function resetMatch()       {
+function resetMatch(): void {
   state.end = 1; state.hammer = "red";
   state.scores = { red: [], yellow: [] };
   state.lastScorer = null;
@@ -105,9 +105,9 @@ function resetMatch()       {
   setMessage("New match. You hold the hammer in end 1 — last stone is yours.");
 }
 
-function currentTeam()       { return state.order[state.throwIndex]; }
+function currentTeam(): Team { return state.order[state.throwIndex]; }
 
-function beginTurn()       {
+function beginTurn(): void {
   state.power = 0; state.chargeDir = 1;
   const team = currentTeam();
   const left = STONES_PER_END - Math.floor(state.throwIndex / 2);
@@ -123,10 +123,10 @@ function beginTurn()       {
   updatePanel();
 }
 
-function setMessage(m        )       { state.message = m; el("message").textContent = m; }
+function setMessage(m: string): void { state.message = m; el("message").textContent = m; }
 
-function throwStone(team      , angle        , speed        , spin        )       {
-  const stone        = {
+function throwStone(team: Team, angle: number, speed: number, spin: number): void {
+  const stone: Stone = {
     id: state.nextId++, team, x: CENTER_X, y: HACK_Y,
     vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     angle: 0, spin, active: true, touched: false, alpha: 1, trail: [],
@@ -140,15 +140,15 @@ function throwStone(team      , angle        , speed        , spin        )     
   updatePanel();
 }
 
-function powerToSpeed(power        )         { return 168 + power * 2.85; } // 168..453 px/s
-function speedForDistance(d        )         { return Math.sqrt(2 * FRICTION * Math.max(0, d)); }
+function powerToSpeed(power: number): number { return 168 + power * 2.85; } // 168..453 px/s
+function speedForDistance(d: number): number { return Math.sqrt(2 * FRICTION * Math.max(0, d)); }
 
 // ---- AI opponent ----
-function aiThrow()       {
+function aiThrow(): void {
   const inHouse = state.stones.filter(s => s.active && distToButton(s) <= HOUSE_R + STONE_R);
   const reds = inHouse.filter(s => s.team === "red").sort((a, b) => distToButton(a) - distToButton(b));
   const yellows = inHouse.filter(s => s.team === "yellow").sort((a, b) => distToButton(a) - distToButton(b));
-  const err = ()         => (Math.random() + Math.random() - 1); // -1..1, centred
+  const err = (): number => (Math.random() + Math.random() - 1); // -1..1, centred
   let targetX = CENTER_X, targetY = HOUSE_Y, extra = 0, verb = "draws to the button";
 
   if (reds.length && (!yellows.length || distToButton(reds[0]) < distToButton(yellows[0]))) {
@@ -176,7 +176,7 @@ function aiThrow()       {
 }
 
 // ---- Physics ----
-function stepStone(s       , dt        , sweeping         )       {
+function stepStone(s: Stone, dt: number, sweeping: boolean): void {
   const speed = Math.hypot(s.vx, s.vy);
   if (speed <= 0) return;
   const ux = s.vx / speed, uy = s.vy / speed;
@@ -192,7 +192,7 @@ function stepStone(s       , dt        , sweeping         )       {
   s.angle += s.spin * dt * 1.6;
 }
 
-function collide(a       , b       )       {
+function collide(a: Stone, b: Stone): void {
   const dx = b.x - a.x, dy = b.y - a.y;
   const d = Math.hypot(dx, dy), min = STONE_R * 2;
   if (d === 0 || d >= min) return;
@@ -209,7 +209,7 @@ function collide(a       , b       )       {
   clickSound(Math.min(1, Math.abs(along) / 260));
 }
 
-function updatePhysics(dt        )       {
+function updatePhysics(dt: number): void {
   const sub = 4, sdt = dt / sub;
   for (let i = 0; i < sub; i++) {
     for (const s of state.stones) {
@@ -235,11 +235,11 @@ function updatePhysics(dt        )       {
   for (const s of state.stones) for (const t of s.trail) t.a -= dt * 0.16;
 }
 
-function allStopped()          {
+function allStopped(): boolean {
   return state.stones.every(s => !s.active || Math.hypot(s.vx, s.vy) < 3.5);
 }
 
-function finishThrow()       {
+function finishThrow(): void {
   const thrown = state.movingStone;
   for (const s of state.stones) {
     if (!s.active) continue;
@@ -260,10 +260,10 @@ function finishThrow()       {
   updatePanel();
 }
 
-function scoreEnd()       {
+function scoreEnd(): void {
   const inHouse = state.stones.filter(s => s.active && distToButton(s) <= HOUSE_R + STONE_R * 0.6)
     .sort((a, b) => distToButton(a) - distToButton(b));
-  let scorer              = null, points = 0;
+  let scorer: Team | null = null, points = 0;
   if (inHouse.length) {
     scorer = inHouse[0].team;
     for (const s of inHouse) { if (s.team === scorer) points++; else break; }
@@ -293,9 +293,9 @@ function scoreEnd()       {
   updatePanel();
 }
 
-function total(t      )         { return state.scores[t].reduce((a, b) => a + b, 0); }
+function total(t: Team): number { return state.scores[t].reduce((a, b) => a + b, 0); }
 
-function continueAfterEnd()       {
+function continueAfterEnd(): void {
   if (state.phase === "matchOver") { resetMatch(); return; }
   if (state.phase !== "endScore") return;
   state.end++;
@@ -304,7 +304,7 @@ function continueAfterEnd()       {
 }
 
 // ---- Drawing ----
-function drawSheet()       {
+function drawSheet(): void {
   // Surround / boards
   ctx.fillStyle = "#0a2e42"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#123f59"; ctx.fillRect(14, 14, W - 28, H - 28);
@@ -332,7 +332,7 @@ function drawSheet()       {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
   }
   // House rings
-  const rings                     = [[HOUSE_R, "#1d6fb8"], [HOUSE_R * 0.68, "#ffffff"], [HOUSE_R * 0.38, "#d63a2f"], [HOUSE_R * 0.15, "#ffffff"]];
+  const rings: [number, string][] = [[HOUSE_R, "#1d6fb8"], [HOUSE_R * 0.68, "#ffffff"], [HOUSE_R * 0.38, "#d63a2f"], [HOUSE_R * 0.15, "#ffffff"]];
   for (const [r, c] of rings) {
     ctx.fillStyle = c; ctx.beginPath(); ctx.arc(CENTER_X, HOUSE_Y, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(30,60,80,.35)"; ctx.lineWidth = 1.5; ctx.stroke();
@@ -358,11 +358,11 @@ function drawSheet()       {
   ctx.fillText("HACK", CENTER_X, HACK_Y + 48);
   ctx.restore();
 }
-function line(x1        , y1        , x2        , y2        )       {
+function line(x1: number, y1: number, x2: number, y2: number): void {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 }
 
-function drawStone(s       )       {
+function drawStone(s: Stone): void {
   ctx.save();
   ctx.globalAlpha = s.alpha;
   // Shadow
@@ -389,7 +389,7 @@ function drawStone(s       )       {
   ctx.restore();
 }
 
-function drawBrush(s       )       {
+function drawBrush(s: Stone): void {
   const speed = Math.hypot(s.vx, s.vy);
   const ux = speed > 1 ? s.vx / speed : 0, uy = speed > 1 ? s.vy / speed : -1;
   const sway = Math.sin(state.brushPhase) * 15;
@@ -409,7 +409,7 @@ function drawBrush(s       )       {
   ctx.fillText("SWEEP! SWEEP!", s.x, s.y - 58);
 }
 
-function drawAim()       {
+function drawAim(): void {
   if (state.phase !== "aim" && state.phase !== "charging") return;
   if (currentTeam() !== "red") return;
   // Preview stone at the hack
@@ -418,7 +418,7 @@ function drawAim()       {
   const power = state.phase === "charging" ? state.power : 47;
   const speed = powerToSpeed(power);
   let x = CENTER_X, y = HACK_Y, vx = Math.cos(state.aimAngle) * speed, vy = Math.sin(state.aimAngle) * speed;
-  const ghost        = { id: -1, team: "red", x, y, vx, vy, angle: 0, spin: state.spin, active: true, touched: false, alpha: 1, trail: [] };
+  const ghost: Stone = { id: -1, team: "red", x, y, vx, vy, angle: 0, spin: state.spin, active: true, touched: false, alpha: 1, trail: [] };
   ctx.fillStyle = "rgba(11,111,164,.75)";
   let steps = 0;
   while (Math.hypot(ghost.vx, ghost.vy) > 6 && steps < 900) {
@@ -438,7 +438,7 @@ function drawAim()       {
   ctx.fillText(state.phase === "charging" ? "release to throw" : "hold mouse / Space to charge", CENTER_X, HACK_Y + 64);
 }
 
-function drawOverlay()       {
+function drawOverlay(): void {
   if (state.phase !== "endScore" && state.phase !== "matchOver") return;
   ctx.fillStyle = "rgba(8,28,41,.68)"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#f4f8fa";
@@ -451,7 +451,7 @@ function drawOverlay()       {
   ctx.font = "italic 17px Georgia"; ctx.fillStyle = "#0b6fa4";
   ctx.fillText(state.phase === "matchOver" ? "Press Enter for a new match" : "Press Enter for the next end", CENTER_X, 566);
 }
-function wrapText(text        , x        , y        , maxW        , lh        )       {
+function wrapText(text: string, x: number, y: number, maxW: number, lh: number): void {
   const words = text.split(" "); let row = "", yy = y;
   for (const w of words) {
     if (ctx.measureText(row + " " + w).width > maxW && row) { ctx.fillText(row, x, yy); row = w; yy += lh; }
@@ -460,7 +460,7 @@ function wrapText(text        , x        , y        , maxW        , lh        ) 
   if (row) ctx.fillText(row, x, yy);
 }
 
-function draw()       {
+function draw(): void {
   drawSheet();
   // Brush trails (polished ice streaks)
   for (const s of state.stones) {
@@ -480,7 +480,7 @@ function draw()       {
 }
 
 // ---- Side panel ----
-function updatePanel()       {
+function updatePanel(): void {
   const banner = el("turnBanner");
   if (state.phase === "matchOver") banner.textContent = "Match complete";
   else if (state.phase === "endScore") banner.textContent = `End ${state.end} complete`;
@@ -492,21 +492,21 @@ function updatePanel()       {
   if (state.phase === "endScore" || state.phase === "matchOver") banner.className = "turn-banner";
 
   let html = "<tr><th></th>" + Array.from({ length: TOTAL_ENDS }, (_, i) => `<th>${i + 1}</th>`).join("") + "<th>Total</th></tr>";
-  for (const t of ["red", "yellow"]          ) {
+  for (const t of ["red", "yellow"] as Team[]) {
     html += `<tr><td class="team ${t}-text">${t === "red" ? "You" : "Computer"}${state.hammer === t ? " 🔨" : ""}</td>`;
     for (let i = 0; i < TOTAL_ENDS; i++) html += `<td>${state.scores[t][i] ?? "–"}</td>`;
     html += `<td><b>${total(t)}</b></td></tr>`;
   }
   el("scoreboard").innerHTML = html;
   el("hammerLine").textContent = `🔨 Hammer: ${teamName(state.hammer)} (${state.hammer}) — throws last`;
-  const thrown = (t      )         => state.order.slice(0, state.throwIndex).filter(x => x === t).length;
+  const thrown = (t: Team): number => state.order.slice(0, state.throwIndex).filter(x => x === t).length;
   el("redStones").textContent = "●".repeat(STONES_PER_END - thrown("red")) + "○".repeat(thrown("red"));
   el("yellowStones").textContent = "●".repeat(STONES_PER_END - thrown("yellow")) + "○".repeat(thrown("yellow"));
   el("continueBtn").className = (state.phase === "endScore" || state.phase === "matchOver") ? "primary" : "primary hidden";
   el("continueBtn").textContent = state.phase === "matchOver" ? "New match ▸" : "Next end ▸";
 }
 
-function updateMeters()       {
+function updateMeters(): void {
   el("powerFill").style.width = `${state.power}%`;
   el("powerValue").textContent = `${Math.round(state.power)}%`;
   const spin = state.spin;
@@ -518,11 +518,11 @@ function updateMeters()       {
 }
 
 // ---- Input ----
-function canvasPos(ev              )                           {
+function canvasPos(ev: PointerEvent): { x: number; y: number } {
   const r = canvas.getBoundingClientRect();
   return { x: (ev.clientX - r.left) * (W / r.width), y: (ev.clientY - r.top) * (H / r.height) };
 }
-canvas.addEventListener("pointermove", (ev              ) => {
+canvas.addEventListener("pointermove", (ev: PointerEvent) => {
   if (state.phase !== "aim" && state.phase !== "charging") return;
   const p = canvasPos(ev);
   let a = Math.atan2(p.y - HACK_Y, p.x - CENTER_X);
@@ -530,7 +530,7 @@ canvas.addEventListener("pointermove", (ev              ) => {
   a = Math.max(min, Math.min(max, a));
   state.aimAngle = a;
 });
-function pressStart()       {
+function pressStart(): void {
   if (DEMO) return;
   if (state.phase === "aim" && currentTeam() === "red") {
     state.phase = "charging"; state.power = 0; state.chargeDir = 1;
@@ -538,15 +538,15 @@ function pressStart()       {
     state.sweeping = true;
   }
 }
-function pressEnd()       {
+function pressEnd(): void {
   if (state.phase === "charging") {
     throwStone("red", state.aimAngle, powerToSpeed(state.power), state.spin);
   }
   state.sweeping = false;
 }
-canvas.addEventListener("pointerdown", (ev              ) => { ev.preventDefault(); pressStart(); });
+canvas.addEventListener("pointerdown", (ev: PointerEvent) => { ev.preventDefault(); pressStart(); });
 window.addEventListener("pointerup", pressEnd);
-window.addEventListener("keydown", (ev               ) => {
+window.addEventListener("keydown", (ev: KeyboardEvent) => {
   if (ev.code === "Space") { ev.preventDefault(); if (!ev.repeat) pressStart(); }
   else if (ev.key === "a" || ev.key === "A" || ev.key === "ArrowLeft") state.spin = Math.max(-1, state.spin - 0.2);
   else if (ev.key === "d" || ev.key === "D" || ev.key === "ArrowRight") state.spin = Math.min(1, state.spin + 0.2);
@@ -554,13 +554,13 @@ window.addEventListener("keydown", (ev               ) => {
   else if (ev.key === "f" || ev.key === "F") toggleSpeed();
   else if (ev.key === "m" || ev.key === "M") toggleSound();
 });
-window.addEventListener("keyup", (ev               ) => { if (ev.code === "Space") pressEnd(); });
+window.addEventListener("keyup", (ev: KeyboardEvent) => { if (ev.code === "Space") pressEnd(); });
 
-function toggleSpeed()       {
+function toggleSpeed(): void {
   state.speedMul = state.speedMul === 1 ? 2.2 : 1;
   el("speedBtn").textContent = `Speed: ${state.speedMul === 1 ? "1×" : "2.2×"}`;
 }
-function toggleSound()       {
+function toggleSound(): void {
   state.sound = !state.sound;
   el("soundBtn").textContent = `Sound: ${state.sound ? "on" : "off"}`;
 }
@@ -570,10 +570,10 @@ el("speedBtn").addEventListener("click", toggleSpeed);
 el("soundBtn").addEventListener("click", toggleSound);
 
 // ---- Demo scenes for screenshots (?demo=aim|sweep|house|sheet) ----
-function demoStone(team      , x        , y        , angle = 0.6)        {
+function demoStone(team: Team, x: number, y: number, angle = 0.6): Stone {
   return { id: state.nextId++, team, x, y, vx: 0, vy: 0, angle, spin: 0, active: true, touched: true, alpha: 1, trail: [] };
 }
-function setupDemo(kind        )       {
+function setupDemo(kind: string): void {
   resetMatch();
   if (kind === "sheet") {
     // Computer (throwing first, you hold the hammer) opened with a guard.
@@ -630,7 +630,7 @@ function setupDemo(kind        )       {
 
 // ---- Main loop ----
 let last = performance.now();
-function frame(now        )       {
+function frame(now: number): void {
   let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!DEMO) {
@@ -658,4 +658,4 @@ updatePanel();
 requestAnimationFrame(frame);
 
 // Exposed for automated smoke tests.
-(window                                     ).__curling = { state, resetMatch, scoreEnd, throwStone, powerToSpeed, speedForDistance, continueAfterEnd };
+(window as unknown as { __curling: unknown }).__curling = { state, resetMatch, scoreEnd, throwStone, powerToSpeed, speedForDistance, continueAfterEnd };
