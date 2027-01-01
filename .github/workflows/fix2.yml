@@ -1,0 +1,40 @@
+name: fix2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Adapt main.ts
+        run: |
+          mkdir -p src
+          if grep -q 'document' main.ts; then mv main.ts src/main.ts; fi
+          cat > main.ts <<'TS'
+          import { buildDossier } from './vendor/makefun-game.ts';
+          import { writeFileSync, mkdirSync } from 'node:fs';
+          import { join } from 'node:path';
+          const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+          mkdirSync(outputDir, { recursive: true });
+          const dossier = buildDossier(outputDir, {
+            text_max_bytes: 163840,
+            screenshots: { max_count: 4, max_bytes: 262144 },
+            game_max_files: 993,
+            game_max_bytes: 50331648,
+            game_path_max_bytes: 1000,
+          });
+          writeFileSync(join(outputDir, 'dossier.json'), JSON.stringify(dossier, null, 2));
+          TS
+          rm -f index.html main.js styles.css
+          node --version
+          MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts && ls -R /tmp/out && head -c 2000 /tmp/out/dossier.json; echo
+          ls -R game screenshots vendor src; ls -l screenshots
+      - name: Commit
+        run: |
+          git config user.name lawcavan
+          git config user.email lawcavan03@gmail.com
+          git add -A
+          git diff --cached --quiet || git commit -m "Use vendor buildDossier entrypoint; move game source to src"
+          git push
