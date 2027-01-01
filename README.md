@@ -1,5 +1,8 @@
 # House & Hammer — Curling
 
+[![make.fun bounty](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125) [![rank](https://make.fun/badge/best-curling-game-20261228-2125/lawcavan/house-and-hammer-curling/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125) [![reward](https://make.fun/badge/best-curling-game-20261228-2125/lawcavan/house-and-hammer-curling/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
+
+
 An original, complete curling game that runs **fully offline** in a desktop
 browser. No network, no external assets, no dependencies: the ice, stones,
 brush and sounds are all drawn/generated in code.
