@@ -1,0 +1,74 @@
+name: unpack
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and adapt
+        run: |
+          python3 -m pip install -q pillow
+          python3 - <<'PY'
+          import zipfile, shutil, pathlib
+          root=pathlib.Path('.')
+          z=root/'makefun-curling.zip'
+          tmp=pathlib.Path('/tmp/unpack'); shutil.rmtree(tmp,ignore_errors=True); tmp.mkdir(parents=True)
+          with zipfile.ZipFile(z) as f:
+              print('ZIP CONTENTS:')
+              for n in f.namelist(): print(n)
+              f.extractall(tmp)
+          entries=[p for p in tmp.iterdir() if p.name!='__MACOSX']
+          src=entries[0] if len(entries)==1 and entries[0].is_dir() else tmp
+          for p in src.rglob('*'):
+              if p.is_dir(): continue
+              rel=p.relative_to(src)
+              if rel.parts[0] in ('.git','.github'): continue
+              dest=root/rel; dest.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(p,dest)
+          z.unlink()
+          if not (root/'game/index.html').exists():
+              cands=[p for p in root.rglob('index.html') if '.git' not in p.parts]
+              print('index candidates',cands)
+              if cands:
+                  c=sorted(cands,key=lambda p:len(p.parts))[0]
+                  (root/'game').mkdir(exist_ok=True)
+                  for p in c.parent.iterdir():
+                      if p.is_file(): shutil.copy2(p,root/'game'/p.name)
+          shots_dir=root/'screenshots'; shots_dir.mkdir(exist_ok=True)
+          exts={'.png','.jpg','.jpeg','.webp'}
+          shots=sorted([p for p in shots_dir.iterdir() if p.suffix.lower() in exts])
+          if len(shots)<3:
+              for p in sorted(root.rglob('*')):
+                  if len(shots)>=4: break
+                  if p.is_file() and p.suffix.lower() in exts and '.git' not in p.parts and 'screenshots' not in p.parts and 'game' not in p.parts:
+                      d=shots_dir/p.name; shutil.copy2(p,d); shots.append(d)
+          shots=sorted(shots)[:4]
+          for p in list(shots_dir.iterdir()):
+              if p.is_file() and p.suffix.lower() in exts and p not in shots: p.unlink()
+          from PIL import Image
+          for p in shots:
+              im=Image.open(p).convert('RGB'); w,h=im.size
+              scale=min(1280/max(w,h),1.0)
+              if min(w,h)*scale<480: scale=min(480/min(w,h),1280/max(w,h))
+              if scale!=1.0: im=im.resize((max(1,round(w*scale)),max(1,round(h*scale))),Image.LANCZOS)
+              out=p.with_suffix('.jpg'); q=88
+              while True:
+                  im.save(out,'JPEG',quality=q,optimize=True)
+                  if out.stat().st_size<=256*1024 or q<=40: break
+                  q-=8
+              if out!=p and p.exists(): p.unlink()
+              print('SHOT',out,im.size,out.stat().st_size)
+          print('FINAL TREE:')
+          for p in sorted(root.rglob('*')):
+              if '.git' not in p.parts and p.is_file(): print(p,p.stat().st_size)
+          PY
+      - name: Commit
+        run: |
+          git config user.name lawcavan
+          git config user.email lawcavan03@gmail.com
+          git add -A
+          git diff --cached --quiet || git commit -m "Unpack curling game and adapt for make.fun bounty"
+          git push
