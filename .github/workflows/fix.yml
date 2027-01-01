@@ -1,0 +1,32 @@
+name: fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch kit and clean
+        run: |
+          set -x
+          curl -fsSL https://make.fun/c/best-curling-game-20261228-2125/kit -o /tmp/kit.tar.gz || curl -fsSL https://make.fun/c/best-curling-game-20261228-2125/kit.tgz -o /tmp/kit.tar.gz
+          file /tmp/kit.tar.gz; ls -l /tmp/kit.tar.gz
+          mkdir -p /tmp/kit && tar -tzf /tmp/kit.tar.gz | head -100
+          tar -xzf /tmp/kit.tar.gz -C /tmp/kit
+          find /tmp/kit -type f | head -100
+          V=$(find /tmp/kit -path '*vendor/makefun-game.ts' | head -1); echo VENDOR=$V
+          mkdir -p vendor; cp "$V" vendor/makefun-game.ts
+          for f in serve.ts shots.json; do S=$(find /tmp/kit -name $f | head -1); if [ -n "$S" ]; then cp "$S" $f; fi; done
+          echo '--- kit main.ts ---'; find /tmp/kit -name main.ts -exec cat {} \;
+          echo '--- vendor head ---'; head -80 vendor/makefun-game.ts
+          cd game && ls | grep -v -E '^(index.html|main.js|styles.css)$' | xargs -r rm -rf; cd ..
+          ls -R game screenshots; ls -l screenshots vendor
+      - name: Commit
+        run: |
+          git config user.name lawcavan
+          git config user.email lawcavan03@gmail.com
+          git add -A
+          git diff --cached --quiet || git commit -m "Add make.fun vendor kit and clean game directory"
+          git push
